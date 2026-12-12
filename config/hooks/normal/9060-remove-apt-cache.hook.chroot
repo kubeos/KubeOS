@@ -1,0 +1,20 @@
+#!/bin/sh
+# KubeOS hook 9060: drop the apt lists and the apt cache from the image.
+#
+# WHEN   chroot stage, after every package is installed and after the other hooks.
+# WHY    live-build 20250505 does not clean them and no hook did: the chroot carried
+#        /var/lib/apt/lists (149 MB) and /var/cache/apt (93 MB) into the squashfs.
+#        They are build artefacts - an installed node fetches its own lists - so they
+#        are pure ISO weight (~60-70 MB compressed).
+# SAFE   Re-runnable; it only empties the two cache directories and recreates the
+#        partial/ directories apt expects.
+set -eu
+
+log() { printf 'kubeos-apt-clean: %s\n' "$*"; }
+
+log "removing /var/lib/apt/lists and /var/cache/apt"
+rm -rf /var/lib/apt/lists/*
+rm -rf /var/cache/apt/*
+install -d -m 0755 /var/lib/apt/lists/partial
+install -d -m 0755 /var/cache/apt/archives/partial
+log "done"

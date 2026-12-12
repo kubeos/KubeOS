@@ -1,0 +1,16 @@
+#!/bin/sh
+# KubeOS hook 9090: keep the copyright files, drop the rest of /usr/share/doc.
+#
+# WHEN   chroot stage, after the packages are installed.
+# WHY    /usr/share/doc is 40 MB of READMEs, examples and changelogs. The copyright
+#        files must stay (Debian policy and the licences); nothing else is needed on
+#        a node. Man pages are NOT touched - they are the command documentation.
+# SAFE   Re-runnable; it keeps every copyright file and deletes the other doc files.
+set -eu
+
+log() { printf 'kubeos-doc-trim: %s\n' "$*"; }
+
+find /usr/share/doc -mindepth 1 -maxdepth 1 -type d | while read -r d; do
+    find "$d" -mindepth 1 -maxdepth 1 ! -name copyright -exec rm -rf {} +
+done
+log "done"

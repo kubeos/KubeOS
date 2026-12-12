@@ -1,3 +1,11 @@
+# KubeOS: Debian security and point-release updates for the chroot.
+#
+# trixie-backports is deliberately NOT enabled in the chroot. It carries
+# openssh-common 1:10.6p2 (Priority: standard), which Breaks the stable
+# openssh-client 1:10.0p1 that the base system and the package list install.
+# Because `! Packages Priority standard` expands to every standard package in
+# every enabled repo, the backports openssh-common was queued and the install
+# failed with "held broken packages" (measured 2026-12-09). The chroot needs no
+# backports package; the binary/installer stage keeps its own list.
 deb http://security.debian.org/debian-security trixie-security main contrib non-free non-free-firmware
 deb https://deb.debian.org/debian/ trixie-updates main contrib non-free non-free-firmware
-deb https://deb.debian.org/debian/ trixie-backports main contrib non-free non-free-firmware

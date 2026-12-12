@@ -1,0 +1,23 @@
+#!/bin/sh
+# KubeOS hook 9070: keep only the CNI plugins the KubeOS CNI config uses.
+#
+# WHEN   chroot stage, after kubeos-kubernetes (kubernetes-cni) is installed.
+# WHY    kubernetes-cni ships 18 plugins (94 MB). The CNI config node-setup writes
+#        (/etc/cni/net.d/10-kubeos.conflist) uses exactly four: bridge, host-local,
+#        portmap and loopback. The other 14 never run, so they are dead weight.
+# SAFE   Re-runnable; it keeps the four plugins and the LICENSE file and deletes the
+#        rest. A future CNI change must add its plugin to KEEP.
+set -eu
+
+log() { printf 'kubeos-cni-trim: %s\n' "$*"; }
+
+KEEP="bridge host-local portmap loopback LICENSE"
+for f in /opt/cni/bin/*; do
+    [ -e "$f" ] || continue
+    name=$(basename "$f")
+    case " $KEEP " in
+        *" $name "*) continue ;;
+    esac
+    log "removing $f (not used by the KubeOS CNI config)"
+    rm -f "$f"
+done

@@ -163,14 +163,25 @@ class Engine:
                                  capture_output=True, text=True).stdout.strip()
             if not src:
                 continue
+            # Same whole-device resolution as the installer UI: a dd'd stick is /dev/sdb
+            # itself (PKNAME empty), so the old check never fired and the engine would wipe
+            # the medium it booted from (audit 2026-12-08).
             live_parent = subprocess.run(["lsblk", "-no", "PKNAME", src],
-                                         capture_output=True, text=True).stdout.strip()
-            if live_parent and os.path.join("/dev", live_parent) == self.target:
+                                         capture_output=True, text=True).stdout
+            live_parent = next((line.strip() for line in live_parent.splitlines()
+                                if line.strip()), "")
+            if live_parent:
+                live_device = os.path.join("/dev", live_parent)
+            elif src.startswith("/dev/"):
+                live_device = src
+            else:
+                live_device = ""
+            if live_device and live_device == self.target:
                 raise RuntimeError("refusing to install onto %s: it is the live "
                                    "medium this machine booted from" % self.target)
         for tool in ("sgdisk", "pvcreate", "vgcreate", "lvcreate", "mkfs.ext4",
                      "mkfs.vfat", "unsquashfs", "grub-install", "efibootmgr",
-                     "vgs", "pvs", "vgchange", "vgremove"):
+                     "vgs", "pvs", "vgchange", "vgremove", "wipefs", "udevadm"):
             if not shutil.which(tool):
                 raise RuntimeError("missing tool: %s" % tool)
         squash = self.squashfs()
@@ -251,6 +262,10 @@ class Engine:
         self.run(["sgdisk", "-n", "4:0:0", "-t", "4:8e00",
                   "-c", "4:KubeOS LVM", self.target])
         self.run(["partprobe", self.target], check=False)
+        # Let udev finish with the new partitions before LVM looks at them: pvscan
+        # runs on the udev event and can activate a leftover VG from the signature
+        # that is still inside the new LVM partition (see lvm()).
+        self.run(["udevadm", "settle"], check=False)
         time.sleep(1)
 
     def lvm(self):
@@ -266,6 +281,18 @@ class Engine:
         root_gib = int(self.a.get("Root", "32") or 32)
         pv = part(self.target, 4)
         self.log("LVM: %s -> %s, lv-root %dG" % (pv, VG, root_gib))
+        # sgdisk does not touch the OLD LVM signature that sits at the start of this
+        # partition - deleting the partitions of a previous KubeOS install leaves it
+        # in place, and the new sda4 is created at the same offset, so the signature
+        # ends up inside it. partprobe then makes udev's pvscan activate that old
+        # volume group, and pvcreate cannot open the device exclusively:
+        #   Can't open /dev/sda4 exclusively.  Mounted filesystem?
+        #   Cannot use /dev/sda4: device has a signature
+        # (measured 2026-12-12 on the third install onto the same disk). check() ran
+        # free_volume_group() while the disk was still empty, so it has to run again
+        # here, and the leftover PV label has to be wiped before pvcreate.
+        self.free_volume_group()
+        self.run(["wipefs", "-a", pv], check=False)
         self.run(["pvcreate", "-y", "-ff", pv])
         self.run(["vgcreate", VG, pv])
         self.run(["lvcreate", "-y", "-L", "%dG" % root_gib, "-n", "lv-root", VG])
@@ -475,7 +502,13 @@ class Engine:
 
     def write_network(self, hostname):
         adapter = self.a.get("Network adapter", "")
-        name = adapter.split()[0] if adapter else "enp1s0"
+        # No hardcoded adapter name: the installer always writes this field, so an
+        # empty one means the answers file is not ours. Failing is right - a guessed
+        # name would be wrong on every machine except the one it was written for.
+        name = adapter.split()[0] if adapter else ""
+        if not name:
+            raise RuntimeError("the installer answers carry no network adapter; "
+                               "re-run the installer and pick one on the Network page")
         cidr = self.a.get("Address / CIDR", "")
         gateway = self.a.get("Gateway", "")
         dns = self.a.get("DNS server", "")
@@ -484,25 +517,62 @@ class Engine:
         # Defense in depth: the installer offers wired adapters only, but an edited
         # answers.json must not be able to write an ethernet profile for a wireless
         # interface (the node would have no network after reboot).
-        if not name or not os.path.isdir("/sys/class/net/%s" % name):
+        if not os.path.isdir("/sys/class/net/%s" % name):
             raise RuntimeError("network adapter %r does not exist" % name)
         if os.path.isdir("/sys/class/net/%s/wireless" % name):
             raise RuntimeError(
                 "refusing to install over a wireless adapter (%s): KubeOS writes a "
                 "wired NetworkManager profile and the installer has no Wi-Fi page; "
                 "connect a cable and re-run" % name)
+        # Defense in depth for the installer's carrier check: answers.json can be
+        # edited by hand, and a profile for a link that is down is a node that never
+        # comes up (measured 2026-12-12: enp2s0 with an empty port -> no IPv4 ->
+        # node-setup could not bind the node IP -> kubectl fell back to localhost).
+        # Warn instead of refusing: the cable may be plugged in after the install, and
+        # the MAC-matched profile then activates on the next boot.
+        try:
+            with open("/sys/class/net/%s/carrier" % name) as fh:
+                if fh.read().strip() == "0":
+                    self.log("WARNING: %s has no link (no cable, or the switch port "
+                             "is off); the installed node will have no network until "
+                             "the cable is connected" % name)
+        except OSError:
+            pass
+        # Match the profile by MAC, NOT by interface name. The name the live session
+        # saw is not guaranteed to be the name the installed system gives the same
+        # card, and when the two differ NetworkManager never applies the profile: the
+        # node boots with no IPv4, node-setup cannot build the cluster, and `kubectl`
+        # falls back to localhost:8080 (measured 2026-12-12 on the first real-hardware
+        # install: profile pinned to enp3s0, card came up under another name, `ip addr`
+        # showed lo + the card with no address).
+        # 802-3-ethernet.mac-address is a MATCH criterion - it does not spoof the MAC
+        # (networkmanager.dev/docs/api/latest/settings-802-3-ethernet.html).
+        mac = ""
+        try:
+            with open("/sys/class/net/%s/address" % name) as fh:
+                mac = fh.read().strip().lower()
+        except OSError:
+            pass
+        if len(mac) == 17 and mac.count(":") == 5:
+            match = "\n[ethernet]\nmac-address=%s\n" % mac
+            match_desc = "MAC " + mac
+        else:
+            # No readable MAC: keep the old name pin rather than write no match at all.
+            match = "interface-name=%s\n" % name
+            match_desc = "interface name"
         conf = ("[connection]\n"
                 "id=kubeos\n"
                 "type=ethernet\n"
-                "interface-name=%s\n"
+                "uuid=%s\n"
                 "autoconnect=true\n"
+                "%s"
                 "\n[ipv4]\n"
                 "method=manual\n"
                 "address1=%s,%s\n"
                 "dns=%s;\n"
                 "may-fail=false\n"
                 "\n[ipv6]\n"
-                "method=ignore\n" % (name, cidr, gateway, dns))
+                "method=ignore\n" % (uuid.uuid4(), match, cidr, gateway, dns))
         self.write_file("/target/etc/NetworkManager/system-connections/kubeos.nmconnection",
                         conf, mode=0o600)
         # node-setup reads this: inside the chroot the kernel reports the LIVE address,
@@ -511,7 +581,8 @@ class Engine:
         address = cidr.split("/")[0].strip()
         if address:
             self.write_file("/target/etc/kubeos/node-ip", address + "\n")
-        self.log("network: %s static %s via %s" % (name, cidr, gateway))
+        self.log("network: %s static %s via %s (profile matched by %s)"
+                 % (name, cidr, gateway, match_desc))
 
     def write_account(self):
         password = self.a.get("Root password", "")
