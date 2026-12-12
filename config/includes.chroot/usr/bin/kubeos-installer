@@ -773,10 +773,19 @@ class Installer:
                                  capture_output=True, text=True).stdout.strip()
             if not src:
                 continue
+            # Resolve the WHOLE device, not just a partition. `lsblk -no PKNAME` prints one
+            # line per child: for a partition it is the disk name, for a whole disk it is an
+            # empty line followed by the disk name of each partition, and for a loop device
+            # it is empty. Taking the first non-empty line (and falling back to the source
+            # itself) covers a dd'd stick and a whole-disk ISO, which the old code missed -
+            # so the boot stick was offered as an install target and wiped (audit 2026-12-08).
             parent = subprocess.run(["lsblk", "-no", "PKNAME", src],
-                                    capture_output=True, text=True).stdout.strip()
+                                    capture_output=True, text=True).stdout
+            parent = next((line.strip() for line in parent.splitlines() if line.strip()), "")
             if parent:
                 return "/dev/" + parent
+            if src.startswith("/dev/"):
+                return src
         return ""
 
     @staticmethod
@@ -838,7 +847,8 @@ class Installer:
         found = []
         for name in sorted(os.listdir("/sys/block")):
             if not (name.startswith("sd") or name.startswith("nvme")
-                    or name.startswith("vd") or name.startswith("hd")):
+                    or name.startswith("vd") or name.startswith("hd")
+                    or name.startswith("mmcblk") or name.startswith("xvd")):
                 continue
             base = os.path.join("/sys/block", name)
             try:
@@ -1134,6 +1144,23 @@ class Installer:
             if os.path.isdir("/sys/class/net/%s/wireless" % name):
                 return ("%s is a wireless adapter. KubeOS installs over a wired "
                         "network; connect a cable and re-run the installer." % name)
+            # A wired adapter with no link is the classic way to install a node that
+            # can never come up: the profile is written, NetworkManager never activates
+            # it, the node boots with no IPv4, node-setup cannot bind the node IP and
+            # kubectl falls back to localhost:8080 (measured 2026-12-12 on the first
+            # real-hardware install: enp2s0 with an empty port). Refuse here, before
+            # anything is written. carrier is 0 or 1; an unreadable value (some drivers
+            # return EINVAL while the interface is down) is treated as unknown and
+            # allowed, so a driver quirk can never block a valid install.
+            try:
+                with open("/sys/class/net/%s/carrier" % name) as fh:
+                    carrier = fh.read().strip()
+            except OSError:
+                carrier = ""
+            if carrier == "0":
+                return ("%s has no link: the cable is not connected, or the switch "
+                        "port is off. KubeOS installs over a wired network; plug the "
+                        "cable in and click Next again." % name)
             cidr = s.fields[1].value.strip()
             parsed = parse_cidr(cidr)
             if parsed is None:
@@ -2008,6 +2035,11 @@ class Installer:
 
 
 def main(argv):
+    # --help must never start the installer UI (a capability probe that opens a full-screen
+    # framebuffer app on a live ISO is a trap).
+    if "-h" in argv or "--help" in argv:
+        print("usage: kubeos-installer [--png <outdir>]")
+        return 0
     if "--png" in argv:
         out = argv[argv.index("--png") + 1]
         if "--assets" in argv:
