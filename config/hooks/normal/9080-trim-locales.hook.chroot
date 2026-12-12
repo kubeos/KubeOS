@@ -1,0 +1,21 @@
+#!/bin/sh
+# KubeOS hook 9080: keep only the English program translations.
+#
+# WHEN   chroot stage, after the packages are installed.
+# WHY    /usr/share/locale holds gettext translations of program messages (109 MB).
+#        KubeOS runs in English only, so they are never used. The locale DEFINITIONS
+#        (/usr/share/i18n) and the installer's own language data are untouched.
+# SAFE   Re-runnable; it keeps en, en_* and C/POSIX and deletes every other locale.
+set -eu
+
+log() { printf 'kubeos-locale-trim: %s\n' "$*"; }
+
+for d in /usr/share/locale/*; do
+    [ -d "$d" ] || continue
+    name=$(basename "$d")
+    case "$name" in
+        en|en_*|C|POSIX) continue ;;
+    esac
+    log "removing /usr/share/locale/$name"
+    rm -rf "$d"
+done

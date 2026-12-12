@@ -1,0 +1,10 @@
+# KubeOS: paths that must not be baked into the squashfs.
+#
+# WHY  apt needs /var/lib/apt/lists while the build installs packages, and the
+#      installer_chroot and binary_chroot stages re-run apt-get update after the
+#      chroot hooks, so hook 9060's cleanup is undone. The lists are a build-time
+#      catalog: an installed node downloads a fresh one on its first apt update,
+#      so a baked copy is stale and useless (~152 MB uncompressed, ~30 MB in the
+#      squashfs). mksquashfs excludes them here; the build itself is untouched.
+var/lib/apt/lists/*
+var/cache/apt/*

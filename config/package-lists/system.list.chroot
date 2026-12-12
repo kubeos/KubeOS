@@ -224,24 +224,19 @@ network-manager
 # runs on simpledrm/efifb without GPU firmware.
 #
 #   firmware-linux-free   96 KiB, the remaining free licenced firmware
-#   firmware-realtek      19 MiB, r8169/r8125 - the wired NICs a node actually has
+#   kubeos-firmware-realtek-wired  232 KiB, rtl_nic - the wired r8169/r8125 NICs
 #
-# Per-deployment additions, e.g. for a machine that also has Wi-Fi, or a
-# Mellanox/NVIDIA box:
-#   apt install firmware-iwlwifi firmware-atheros firmware-brcm80211
-#   apt install firmware-mellanox-spectrum firmware-nvidia-graphics
+# Wi-Fi is NOT in the image. The installer is Ethernet-only, and the Wi-Fi
+# firmware packages (Intel, Atheros, Broadcom, Realtek wireless) were ~240 MiB
+# installed for a feature an Ethernet install never uses. They ship as the
+# optional `kubeos-wifi-firmware` package on repo.kubeos.in instead:
+#   apt install kubeos-wifi-firmware
+# (offline: copy the .deb to the node and `apt install ./kubeos-wifi-firmware_*.deb`).
+# Debian's firmware-realtek is NOT installed: it mixes the wired rtl_nic blobs
+# with 18.5 MiB of Realtek Wi-Fi/Bluetooth, so the wired part ships as
+# kubeos-firmware-realtek-wired and the wireless part in kubeos-wifi-firmware.
 firmware-linux-free
-firmware-realtek
-# Wireless, added 2026-11-07 after the firmware trim was reviewed: KubeOS installs
-# over a WIRED network (the installer offers Ethernet adapters only and the engine
-# writes a wired profile), but a machine that also has Wi-Fi must be able to use it
-# for internet AFTER installation (nmcli). The installer has no Wi-Fi configuration
-# page, so installation itself needs a cable. These three cover the overwhelming
-# majority of laptop cards; add firmware-mediatek (+46 MiB) or firmware-libertas if
-# a specific machine needs them.
-firmware-iwlwifi
-firmware-atheros
-firmware-brcm80211
+kubeos-firmware-realtek-wired
 # CPU microcode is a security fix, not hardware support: keep both.
 amd64-microcode
 intel-microcode
