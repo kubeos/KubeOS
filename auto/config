@@ -39,6 +39,18 @@
 #   live system        boot=live components is required by live-boot;
 #                      quiet splash loglevel=3 keeps the boot silent except for
 #                      warnings (see AGENTS.md section 14).
+#   compression        squashfs and initramfs are both xz (user decision 2026-12-19).
+#                      --chroot-squashfs-compression-type xz pins the live squashfs
+#                      to xz; live-build 1:20250505+deb13u1 already defaults to xz
+#                      in binary_rootfs:313-319 (`-comp xz`), so this only makes the
+#                      choice explicit. No squashfs level is set (mksquashfs default).
+#                      The initramfs is NOT set here: live-build's
+#                      --initramfs-compression accepts only bzip2|gzip|lzma, and its
+#                      "gzip" default only means "leave initramfs.conf alone".
+#                      Debian 13's initramfs-tools ships COMPRESS=zstd, so KubeOS
+#                      overrides it in
+#                      config/includes.chroot/etc/initramfs-tools/conf.d/
+#                      99-kubeos-compression.conf (COMPRESS=xz).
 #   image identity     --image-name names the FILES that come out of the build
 #                      (kubeos-0.2.0-alpha-amd64.iso; live-build appends
 #                      -ARCH and, for --binary-image iso-hybrid, ".hybrid.iso" -
@@ -121,4 +133,5 @@ lb config noauto \
 --bootappend-live "boot=live components systemd.ssh_auto=no quiet splash loglevel=3 console=ttyS0,115200n8 console=tty0" \
 --debootstrap-options "--include=apt-transport-https,ca-certificates,openssl" \
 --firmware-chroot false \
+--chroot-squashfs-compression-type xz \
 --debconf-frontend noninteractive

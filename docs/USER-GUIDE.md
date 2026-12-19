@@ -364,12 +364,27 @@ etcd, which takes the API server and the dashboard down in the middle of the ope
 control plane, with the node otherwise idle:
 
 ```sh
+# 1. stop everything that talks to etcd
 systemctl stop kubeos-dashboard kubeos-dashboard-auth kubeos-console kube-apiserver etcd
-ETCDCTL_API=3 etcdctl snapshot restore /var/lib/kubeos/etcd-snapshots/<file> --data-dir=/var/lib/etcd
+
+# 2. move the old data directory aside - etcdutl refuses a non-empty one, and this is your
+#    rollback copy until the restored node is verified
+mv /var/lib/etcd /var/lib/etcd.before-restore-$(date +%Y%m%d%H%M%S)
+
+# 3. restore with the flags etcd.service uses (the defaults would leave the member's peer
+#    address at http://localhost:2380 instead of KubeOS's https://127.0.0.1:2380)
+etcdutl snapshot restore /var/lib/kubeos/etcd-snapshots/<file> --data-dir=/var/lib/etcd \
+  --name=kubeos --initial-cluster=kubeos=https://127.0.0.1:2380 \
+  --initial-advertise-peer-urls=https://127.0.0.1:2380 \
+  --initial-cluster-token=kubeos-cluster
+
+# 4. start them again
 systemctl start etcd kube-apiserver kubeos-dashboard kubeos-dashboard-auth kubeos-console
 ```
 
-The Snapshots page shows these same three commands, so you do not have to remember them.
+`etcdutl` is the tool for this: etcd 3.6 moved `snapshot status` and `snapshot restore` out of
+`etcdctl`, so `etcdctl snapshot restore` fails with `unknown flag: --data-dir`. The Snapshots page
+shows these same four steps, so you do not have to remember them.
 
 Take a fresh snapshot before any upgrade or risky change.
 
