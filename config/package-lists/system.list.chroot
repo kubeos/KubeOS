@@ -20,6 +20,11 @@ sudo
 hostname
 zstd
 console-setup
+# Console mouse support (gpm): 521 KiB installed + libgpm2 (45 KiB). Its
+# postinst runs `deb-systemd-helper enable gpm.service` during the chroot
+# install, so the service is enabled in the live and installed systems; the
+# package defaults to /dev/input/mice + exps2 on modern kernels.
+gpm
 vim
 smartmontools
 # NIC diagnostics: not installed by anything else, and the first thing needed when

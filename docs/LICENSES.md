@@ -43,7 +43,7 @@ Source: <https://github.com/kubeos/KubeOS-Linux> (ISO) and
 | Debian 13 "trixie" packages (the base system, kernel, firmware, containerd, helm, …) | per package — GPL-2.0/3.0, LGPL, Apache-2.0, MIT, BSD and others | <https://deb.debian.org/debian/>; each package's copyright file is in the image under `/usr/share/doc/<package>/copyright` |
 | `kubelet`, `kubeadm`, `kubectl`, `kubernetes-cni` (and the optional `cri-tools`) | Apache-2.0 | the upstream Debian packages from <https://pkgs.k8s.io/core:/stable:/> at the version named by `kubeos-kubernetes`, redistributed **byte-identical** through <https://repo.kubeos.in/>; copyright files ship inside each package |
 | `kube-apiserver`, `kube-controller-manager`, `kube-scheduler`, `kube-proxy` (vendored release binaries) | Apache-2.0 | <https://github.com/kubernetes/kubernetes> at the version pinned in the build hook |
-| `etcd`, `etcdctl` (vendored release binaries) | Apache-2.0 | <https://github.com/etcd-io/etcd> |
+| `etcd`, `etcdctl`, `etcdutl` (vendored release binaries) | Apache-2.0 | <https://github.com/etcd-io/etcd> |
 | `registry.k8s.io/pause` image (the pod sandbox, imported into the image's container store) | Apache-2.0 | <https://github.com/kubernetes/kubernetes/tree/master/build/pause> |
 | KubeOS dashboard: Headlamp server binary + frontend | Apache-2.0 | <https://github.com/kubernetes-sigs/headlamp> |
 

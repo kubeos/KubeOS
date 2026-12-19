@@ -43,6 +43,11 @@ BODY = (232, 242, 220)
 MUTED = (138, 154, 126)
 DIM = (110, 125, 100)
 LINE = (26, 40, 18)
+# The focused field's ring. It used to be LIME, which made the selected box the
+# brightest thing on the page and competed with the wordmark and the primary
+# button; the same hue taken down to a dull olive reads as "this field" without
+# dominating (user, 2026-12-19: "make that outside selector color dull").
+FOCUS_RING = (52, 74, 22)
 RED = (255, 120, 90)
 
 # The optional administrator address. Two checks, because a pattern alone cannot
@@ -1396,7 +1401,7 @@ class Installer:
                     box_y = y + 6
                     box = [pad, box_y, pad + side, box_y + side]
                     d.rounded_rectangle(box, radius=4, fill=RAISED,
-                                        outline=LIME if focused else LINE,
+                                        outline=FOCUS_RING if focused else LINE,
                                         width=2 if focused else 1)
                     if f.value:
                         # a tick, drawn as a polyline so it scales with the box
@@ -1422,7 +1427,7 @@ class Installer:
                 box_h = row_h - f_label.size - 11
                 rect = [pad, box_y, width - pad, box_y + box_h]
                 d.rounded_rectangle(rect, radius=8, fill=RAISED,
-                                    outline=LIME if focused else LINE,
+                                    outline=FOCUS_RING if focused else LINE,
                                     width=2 if focused else 1)
                 self.hit.append((rect, "field", i))
                 text = f.shown()
