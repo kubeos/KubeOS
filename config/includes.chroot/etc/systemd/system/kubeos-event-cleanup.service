@@ -1,0 +1,13 @@
+[Unit]
+Description=KubeOS: remove kubelet's startup InvalidDiskCapacity event
+Documentation=https://kubeos.in/docs.html
+After=kubelet.service
+ConditionPathExists=|/etc/kubernetes/admin.conf
+ConditionPathExists=|/etc/kubeos-dashboard/kubeconfig
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/kubeos-event-cleanup
+
+[Install]
+WantedBy=kubelet.service

@@ -1,0 +1,76 @@
+#!/bin/sh
+# KubeOS: remove kubelet's startup InvalidDiskCapacity event.
+#
+# WHEN   once per kubelet start (kubeos-event-cleanup.service, WantedBy=kubelet.service):
+#        at boot, and again when a join or an upgrade restarts kubelet.
+# WHY    kubelet's first image-GC run races cadvisor's filesystem cache: the CRI stats
+#        come back with capacity 0 and kubelet records an InvalidDiskCapacity Node event
+#        (image_gc_manager.go: "invalid capacity 0 on image filesystem"). The capacity is
+#        correct a moment later, so the event is a false alarm. This deletes that one
+#        event - and only when the image filesystem really is healthy, so a real event
+#        (or a real 0 capacity) is left alone.
+# SAFE   Deletes InvalidDiskCapacity events only while the image filesystem capacity is
+#        valid; never fails the boot.
+set -eu
+
+ADMIN_KUBECONFIG=/etc/kubernetes/admin.conf
+DASHBOARD_KUBECONFIG=/etc/kubeos-dashboard/kubeconfig
+IMAGE_FS=/var/lib/containerd
+API_WAIT=60              # tries, 5 s apart
+EVENT_WAIT=12            # tries, 10 s apart: kubelet creates the event a few seconds after starting
+
+log() { printf 'kubeos-event-cleanup: %s\n' "$*"; }
+
+# The identity to use: the control plane's admin kubeconfig, else the node's dashboard one.
+if [ -r "$ADMIN_KUBECONFIG" ]; then
+    KUBECONFIG=$ADMIN_KUBECONFIG
+elif [ -r "$DASHBOARD_KUBECONFIG" ]; then
+    KUBECONFIG=$DASHBOARD_KUBECONFIG
+else
+    log "no kubeconfig on this node; nothing to do"
+    exit 0
+fi
+
+# Wait for the API server.
+i=0
+while [ "$i" -lt "$API_WAIT" ]; do
+    if kubectl --kubeconfig "$KUBECONFIG" get --raw=/readyz >/dev/null 2>&1; then
+        break
+    fi
+    i=$((i + 1))
+    sleep 5
+done
+if [ "$i" -ge "$API_WAIT" ]; then
+    log "the API server did not answer; nothing to do"
+    exit 0
+fi
+
+# The image filesystem must really be healthy. If it is not, the event may be real.
+capacity=$(df -B1 --output=size "$IMAGE_FS" 2>/dev/null | tail -n 1 | tr -d ' ')
+if [ -z "${capacity:-}" ] || [ "$capacity" -le 0 ]; then
+    log "image filesystem capacity is not valid; leaving the event alone"
+    exit 0
+fi
+
+# The capacity is valid, so an InvalidDiskCapacity event is the startup race. kubelet
+# creates it a few seconds after starting, so wait for it instead of assuming it is
+# already there. A real problem would show capacity 0 above and the event would be left.
+i=0
+while [ "$i" -lt "$EVENT_WAIT" ]; do
+    names=$(kubectl --kubeconfig "$KUBECONFIG" -n default get events \
+        --field-selector reason=InvalidDiskCapacity \
+        -o jsonpath='{range .items[*]}{.metadata.name}{"\n"}{end}' 2>/dev/null || true)
+    if [ -n "$names" ]; then
+        printf '%s\n' "$names" | while read -r name; do
+            [ -n "$name" ] || continue
+            log "deleting stale event $name"
+            kubectl --kubeconfig "$KUBECONFIG" -n default delete event "$name" --ignore-not-found >/dev/null 2>&1 || true
+        done
+        break
+    fi
+    i=$((i + 1))
+    sleep 10
+done
+
+log "done"
+exit 0
