@@ -252,7 +252,7 @@ LICENCE_NOTE = """KubeOS is free software.
 
 Full texts: /usr/share/kubeos/licences/AGPL-3.0.txt
             /usr/share/common-licenses/  (Apache-2.0, GPL, ...)
-Source:     https://github.com/kubeos/KubeOS-Linux
+Source:     https://github.com/kubeos/KubeOS
 
 "KubeOS" and the KubeOS logo identify this distribution only.
 No warranty, to the extent permitted by law."""

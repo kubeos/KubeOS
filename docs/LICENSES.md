@@ -31,8 +31,8 @@ remotely. There is no warranty.
 `/usr/share/doc/kubeos-dashboard/`. Apache-2.0 code may be combined with AGPL-3.0 code, which is
 why the two can ship together.
 
-Source: <https://github.com/kubeos/KubeOS-Linux> (ISO) and
-<https://github.com/kubeos/kubeos-dashboard> (dashboard).
+Source: <https://github.com/kubeos/KubeOS> (ISO) and
+<https://github.com/kubeos/k-dashboard> (dashboard).
 
 ---
 
