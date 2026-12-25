@@ -2,8 +2,7 @@
 
 **One ISO turns a machine into a Kubernetes node.**
 
-KubeOS is a Debian-based OS that installs a working Kubernetes node with a dashboard,
-storage and metrics — offline, from one 698 MB ISO. Built for the homelab first.
+One ISO. A working Kubernetes node. Control plane, networking, storage, metrics and a dashboard — offline, no post-install steps. Built for the homelab first.
 
 The image carries the container runtime, the control plane, pod networking, storage, DNS,
 metrics and the dashboard, so an installed machine is a working cluster. Further machines
